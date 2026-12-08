@@ -72,6 +72,9 @@
           {% if site.site_endpoint %}
             <a class="ea-tool" href="{{ url_for(site.site_endpoint) }}" title="Открыть сайт" aria-label="Открыть сайт">{{ icon('external') }}</a>
           {% endif %}
+          {# Кнопки приложения-хоста: шаблон eres_admin/_host_tools.html
+             в templates приложения (необязателен). #}
+          {% include "eres_admin/_host_tools.html" ignore missing %}
           <button type="button" class="ea-tool" data-ea-theme title="Сменить тему" aria-label="Сменить тему">
             <span class="ea-theme-light">{{ icon('moon') }}</span><span class="ea-theme-dark">{{ icon('sun') }}</span>
           </button>
@@ -134,5 +137,7 @@
   <script>window.EA = { themeKey: {{ site.theme_storage_key|tojson }}, fkSearchUrl: {{ url_for('eres_admin.fk_search_view')|tojson }} };</script>
   <script src="{{ url_for('eres_admin.static', filename='eres_admin/admin.js') }}" defer></script>
   {% block scripts %}{% endblock %}
+  {# Стили/скрипты приложения-хоста: eres_admin/_host_body.html (необязателен). #}
+  {% include "eres_admin/_host_body.html" ignore missing %}
 </body>
 </html>
