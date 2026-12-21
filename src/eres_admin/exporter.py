@@ -36,6 +36,26 @@ def _cell(value):
     return str(value)
 
 
+def _exportable_tables(conn, inspector):
+    """Таблицы для выгрузки: схема по умолчанию и (PostgreSQL) прочие схемы,
+    к которым у пользователя базы есть доступ — например core и схема
+    приложения. Таблицы схемы по умолчанию идут без префикса, остальные —
+    как «схема.таблица»."""
+    found = [(None, t) for t in inspector.get_table_names()]
+    if conn.dialect.name == "postgresql":
+        schemas = conn.execute(text(
+            "SELECT nspname FROM pg_namespace "
+            "WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema' "
+            "AND nspname <> current_schema() AND has_schema_privilege(nspname, 'USAGE')"
+        )).scalars().all()
+        for schema in schemas:
+            for t in inspector.get_table_names(schema=schema):
+                if conn.execute(text("SELECT has_table_privilege(:t, 'SELECT')"),
+                                {"t": f'"{schema}"."{t}"'}).scalar():
+                    found.append((schema, t))
+    return sorted(found, key=lambda st: (st[0] or "", st[1]))
+
+
 @bp.route("/_export/database.zip")
 def export_database():
     site = current_site()
@@ -47,15 +67,17 @@ def export_database():
 
     buffer = tempfile.SpooledTemporaryFile(max_size=64 * 1024 * 1024)
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive, engine.connect() as conn:
-        for table in sorted(inspector.get_table_names()):
-            columns = [c["name"] for c in inspector.get_columns(table)]
+        for schema, table in _exportable_tables(conn, inspector):
+            columns = [c["name"] for c in inspector.get_columns(table, schema=schema)]
             kept = [c for c in columns if c not in excluded]
             dropped = [c for c in columns if c in excluded]
             if not kept:
                 continue
-            sql = text(f"SELECT {', '.join(quote(c) for c in kept)} FROM {quote(table)}")
+            source = f"{quote(schema)}.{quote(table)}" if schema else quote(table)
+            sql = text(f"SELECT {', '.join(quote(c) for c in kept)} FROM {source}")
             result = conn.execution_options(stream_results=True).execute(sql)
             rows = 0
+            table = f"{schema}.{table}" if schema else table
             with archive.open(f"{table}.csv", "w") as raw:
                 stream = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
                 writer = csv.writer(stream, delimiter=";")

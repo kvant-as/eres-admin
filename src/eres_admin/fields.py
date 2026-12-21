@@ -1,3 +1,4 @@
+import hashlib
 import os
 
 from flask import current_app
@@ -25,8 +26,9 @@ class Field:
     def __init__(self, name, label=None, type="str", required=False,
                  choices=None, target=None, target_label=None, blank=True,
                  create_only=False, skip_if_blank=False, transform=None,
-                 help=None, rows=5, accept=None, upload_to=None, default=None,
-                 readonly=False, display=None, section=None, placeholder=None):
+                 help=None, rows=5, accept=None, upload_to=None, public_url=None, hashed_name=False,
+                 default=None, readonly=False, display=None, section=None,
+                 placeholder=None):
         self.name = name
         self.label = label or name.replace("_", " ").capitalize()
         self.type = type
@@ -42,6 +44,8 @@ class Field:
         self.rows = rows
         self.accept = accept
         self.upload_to = upload_to
+        self.public_url = public_url
+        self.hashed_name = hashed_name
         self.default = default
         self.readonly = readonly
         self.display = display
@@ -60,9 +64,22 @@ class Field:
     def is_image(self):
         return self.type == "file" and (self.accept or "").startswith("image")
 
+    def upload_dir(self):
+        """Папка для загрузки: upload_to может быть функцией (путь
+        берётся из настроек приложения в момент запроса)."""
+        folder = self.upload_to() if callable(self.upload_to) else self.upload_to
+        return os.path.join(current_app.root_path, folder or "static/uploads")
+
     def upload_url(self, value):
-        """Публичный адрес загруженного файла, если он лежит в static."""
-        if not value or not self.upload_to:
+        """Публичный адрес загруженного файла: public_url (префикс адреса
+        или функция от имени файла), иначе — если файл лежит в static."""
+        if not value:
+            return None
+        if self.public_url:
+            if callable(self.public_url):
+                return self.public_url(value)
+            return self.public_url.rstrip("/") + "/" + value
+        if not self.upload_to or callable(self.upload_to):
             return None
         folder = self.upload_to.replace("\\", "/").strip("/")
         if not folder.startswith("static/"):
@@ -78,8 +95,18 @@ class Field:
             file = files.get(self.name)
             if not file or not file.filename:
                 return MISSING
-            dest_dir = os.path.join(current_app.root_path, self.upload_to or "static/uploads")
+            dest_dir = self.upload_dir()
             os.makedirs(dest_dir, exist_ok=True)
+            if self.hashed_name:
+                # Имя = SHA-256 содержимого: одинаковый файл не дублируется.
+                data = file.read()
+                ext = os.path.splitext(safe_upload_name(file.filename))[1].lower()
+                fname = hashlib.sha256(data).hexdigest()[:32] + ext
+                path = os.path.join(dest_dir, fname)
+                if not os.path.exists(path):
+                    with open(path, "wb") as fh:
+                        fh.write(data)
+                return fname
             fname = safe_upload_name(file.filename)
             root, ext = os.path.splitext(fname)
             i = 1
