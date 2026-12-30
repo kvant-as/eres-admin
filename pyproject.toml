@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eres-admin"
-version = "0.1.0"
+version = "1.0.4"
 description = "Admin panel engine for kvant-as Flask apps (EnPlans, ErespondentN)"
 requires-python = ">=3.10"
 dependencies = [

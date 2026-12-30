@@ -9,4 +9,4 @@ from .fields import Field
 from .site import AdminSite
 
 __all__ = ["AdminSite", "Field"]
-__version__ = "0.1.0"
+__version__ = "1.0.4"
